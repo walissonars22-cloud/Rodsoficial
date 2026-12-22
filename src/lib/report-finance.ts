@@ -16,7 +16,7 @@ export interface ProductSummary {
 export function summarizeMonth(month: string, sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[], kitRules: KitRule[] = []): MonthSummary {
   const monthly = sales.filter(r => r.month === month);
   const valid = monthly.filter(r => !r.cancelled);
-  const productsBySku = new Map(products.filter(p => p.marketplace === "Mercado Livre").map(p => [p.sku, p]));
+  const productsBySku = new Map(products.filter(p => p.marketplace === "Mercado Livre").map(p => [p.sku.trim().toUpperCase(), p]));
   const rowsMap = new Map<string, ProductSummary>();
   let revenue=0,payout=0,saleFees=0,shippingFees=0,adjustments=0,cmv=0,otherVariable=0,pending=0,provisional=0,discrepancies=0,units=0;
   for (const r of valid) {
@@ -31,7 +31,7 @@ export function summarizeMonth(month: string, sales: SaleRecord[], products: Pro
     const physicalQty=components.reduce((sum,part)=>sum+part.units*r.qty,0);
     units+=Math.max(0,physicalQty-r.qty);
     const missing=resolved.kind==="review" || components.some(part=>{
-      const product=productsBySku.get(part.sku);
+      const product=productsBySku.get(part.sku.trim().toUpperCase());
       return !product || product.costConfirmed!==true;
     });
     if(missing)pending++;
