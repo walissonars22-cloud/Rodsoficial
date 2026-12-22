@@ -39,6 +39,17 @@ describe("Kits e planejamento",()=>{
    expect(finance.pending).toBeGreaterThan(0);
    expect(finance.cmv).toBe(0);
  });
+ it("projeção do próximo ano usa últimos meses do ano anterior como referência",()=>{
+   const s=sample();
+   const rule={key:kitKey(s),parts:[{sku:"FINI01",units:3}],confirmedAt:"2026-10-11"};
+   const p=newGrowthPlan(2027);
+   p.revenueGoal=1200;
+   const future=buildGrowthProjection(p,[s],[product],[],[],[],[rule],"2026-12");
+   expect(future.realizedRevenue).toBe(0);
+   expect(future.averageRevenue).toBe(100);
+   expect(future.targetMonthlyRemaining).toBe(100);
+   expect(future.stock[0]?.sku).toBe("FINI01");
+ });
  it("meta anual e estoque não alteram as vendas originais",()=>{
    const s=sample();
    const rule={key:kitKey(s),parts:[{sku:"FINI01",units:3}],confirmedAt:"2026-10-11"};
