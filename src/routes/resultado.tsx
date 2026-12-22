@@ -12,7 +12,7 @@ function Resultado(){
  const month=current&&months.includes(current)?current:months[0];
  const s=month?summarizeMonth(month,sales,products,adSpends,costs,kitRules):null;
  const frozen=monthCloses.find(x=>x.month===month);
- const displayed=frozen?{...s,...frozen,contributionPct:frozen.revenue?frozen.contribution/frozen.revenue*100:0,breakeven:frozen.contribution>0?frozen.fixed/(frozen.contribution/frozen.revenue):null}:s;
+ const displayed=frozen?{...s!,...frozen,contributionPct:frozen.revenue?frozen.contribution/frozen.revenue*100:0,breakeven:frozen.contribution>0&&frozen.revenue>0?frozen.fixed/(frozen.contribution/frozen.revenue):null}:s!;
  return <AppShell title="Resultado do período" subtitle="Rentabilidade calculada pelas vendas importadas, custos cadastrados e investimento em ADS.">
   {!month&&<Alert tone="info">Nenhum relatório importado. <Link to="/importar" className="underline">Importar vendas</Link></Alert>}
   {s&&displayed&&<>
