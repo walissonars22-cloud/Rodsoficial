@@ -50,6 +50,18 @@ describe("Kits e planejamento",()=>{
    expect(future.targetMonthlyRemaining).toBe(100);
    expect(future.stock[0]?.sku).toBe("FINI01");
  });
+ it("ano futuro usa meses recentes anteriores sem inventar faturamento realizado",()=>{
+   const s=sample();
+   const mapping={key:kitKey(s),parts:[{sku:"FINI01",units:3}],confirmedAt:"2026-11-01"};
+   const plan=newGrowthPlan(2027);
+   plan.revenueGoal=1200;
+   const p=buildGrowthProjection(plan,[s],[product],[],[],[],[mapping],"2026-12");
+   expect(p.realizedRevenue).toBe(0);
+   expect(p.averageRevenue).toBe(100);
+   expect(p.monthsRemaining).toBe(12);
+   expect(p.targetMonthlyRemaining).toBe(100);
+   expect(p.stock[0]?.sku).toBe("FINI01");
+ });
  it("meta anual e estoque não alteram as vendas originais",()=>{
    const s=sample();
    const rule={key:kitKey(s),parts:[{sku:"FINI01",units:3}],confirmedAt:"2026-10-11"};
