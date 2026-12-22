@@ -84,9 +84,18 @@ export function snapshotMonth(r: MonthSummary): MonthClose {
 
 
 /** Consolidação de todos os meses importados: mesma regra da aba Resultado do período. */
-export function summarizeAllPeriods(sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[], kitRules: KitRule[] = []) {
+export function summarizeAllPeriods(sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[], kitRules: KitRule[] = [], closes: MonthClose[] = []) {
   const months = [...new Set(sales.map(s => s.month).filter(Boolean))].sort();
-  const periods = months.map(month => summarizeMonth(month, sales, products, ads, costs, kitRules));
+  // Fechamentos são fotografias históricas: alterações de custo ou regras de
+  // kits não devem reescrever os indicadores consolidados no dashboard.
+  const periods = months.map(month => {
+    const dynamic=summarizeMonth(month,sales,products,ads,costs,kitRules);
+    const frozen=closes.find(c=>c.month===month);
+    if(!frozen)return dynamic;
+    const contributionPct=frozen.revenue?frozen.contribution/frozen.revenue*100:0;
+    return {...dynamic,...frozen,contributionPct,
+      breakeven:contributionPct>0?frozen.fixed/(contributionPct/100):null};
+  });
   const sum = (field: keyof MonthSummary) => periods.reduce((total, period) => {
     const value = period[field];
     return total + (typeof value === "number" ? value : 0);
