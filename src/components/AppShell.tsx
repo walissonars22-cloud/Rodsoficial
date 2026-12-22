@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { BarChart3, Package, Receipt, PieChart, Target, FlaskConical, Menu, X, Upload, Megaphone, TrendingUp, LogOut } from "lucide-react";
+import { BarChart3, Package, Receipt, PieChart, Target, FlaskConical, Menu, X, Upload, Megaphone, TrendingUp, LogOut, Boxes, ChartNoAxesCombined } from "lucide-react";
 import { useFinance } from "@/lib/store";
 import { useAuth } from "@/lib/local-auth";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,8 @@ const NAV = [
   { to: "/ads", label: "Mercado Ads", icon: Megaphone },
   { to: "/resultado", label: "Resultado do período", icon: BarChart3 },
   { to: "/evolucao", label: "Evolução financeira", icon: TrendingUp },
+  { to: "/crescimento", label: "Projeção de crescimento", icon: ChartNoAxesCombined },
+  { to: "/kits", label: "Conferência de kits", icon: Boxes },
   { to: "/mix", label: "Margem ponderada", icon: PieChart },
   { to: "/equilibrio", label: "Ponto de equilíbrio", icon: Target },
   { to: "/simulador", label: "Simulador", icon: FlaskConical },

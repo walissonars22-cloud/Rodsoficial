@@ -4,6 +4,7 @@ export interface SaleRecord {
   name: string; qty: number; revenue: number; saleFee: number; shippingFee: number;
   adjustments: number; payout: number; status: string; cancelled: boolean;
   provisional: boolean; discrepancy: number;
+  isKit?: boolean; belongsToKit?: boolean;
 }
 export interface AdSpend { id: string; month: string; name: string; amount: number; }
 export interface MonthClose {
@@ -48,7 +49,9 @@ const names: Record<string, string[]> = {
   shippingRevenue:["receita por envio brl","receita por envio"],
   surcharge:["receita por acrescimo no preco pago pelo comprador"],
   surchargeFee:["taxa de parcelamento equivalente ao acrescimo"],
-  discounts:["descontos e bonus"]
+  discounts:["descontos e bonus"],
+  belongsToKit:["pertence a um kit"],
+  multiProduct:["pacote de diversos produtos"]
 };
 export interface ParseResult { records: SaleRecord[]; warnings: string[]; rejected: number; }
 function headerIndex(cells: unknown[]): Record<string, number> {
@@ -88,12 +91,16 @@ export function parseSalesTable(rows: unknown[][]): ParseResult {
     const payout=money(get("payout"));
     const adjustments=money(get("refunds"))+money(get("shippingRevenue"))+money(get("surcharge"))+money(get("surchargeFee"))+money(get("discounts"));
     const status=String(get("status") ?? "");
+    const belongsToKit=/^(sim|yes|true|1)$/i.test(String(get("belongsToKit") ?? "").trim());
+    // Indicação de componente de kit não significa uma unidade de kit vendida.
+    // Desmembramento só quando o título indica pacote ou há mapeamento confirmado.
+    const isKit=/\bkit\b|\bcombo\b|\bpack\b|\b[2-9]x\b/i.test(name);
     const cancelled=/cancelad|devolvid|reembolsad/i.test(normal(status));
     const key=[saleId,sku || listing,name,qty].join("|");
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
     const discrepancy=+(payout-revenue-saleFee-shippingFee-adjustments).toFixed(2);
-    out.push({key,saleId,date,month:date.slice(0,7),sku,listing,name,qty,revenue,saleFee,shippingFee,adjustments,payout,status,cancelled,provisional:!cancelled && !/entregue|concluid|finalizad/i.test(normal(status)),discrepancy});
+    out.push({key,saleId,date,month:date.slice(0,7),sku,listing,name,qty,revenue,saleFee,shippingFee,adjustments,payout,status,cancelled,provisional:!cancelled && !/entregue|concluid|finalizad/i.test(normal(status)),discrepancy,isKit,belongsToKit});
   }
   if (rejected) warnings.push(rejected+" linhas ignoradas (vazias, inválidas ou duplicadas no arquivo).");
   const diffs=out.filter(x=>Math.abs(x.discrepancy)>0.02).length;

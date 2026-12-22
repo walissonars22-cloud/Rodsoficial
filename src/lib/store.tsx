@@ -2,6 +2,9 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import type { FixedCost, MarginThresholds, Product } from "./finance";
 import type { SaleRecord, AdSpend, MonthClose } from "./market-report";
 import { financeKeyForAccount, useAuth } from "./local-auth";
+import { isKit, resolveKit } from "./kits";
+import type { KitRule } from "./kits";
+import type { GrowthPlan } from "./growth";
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -25,6 +28,8 @@ interface State {
   sales: SaleRecord[];
   adSpends: AdSpend[];
   monthCloses: MonthClose[];
+  kitRules: KitRule[];
+  growthPlans: GrowthPlan[];
 }
 
 interface Ctx extends State {
@@ -40,9 +45,11 @@ interface Ctx extends State {
   setProfitGoal: (v: number) => void;
   clearDemo: () => void;
   loadDemo: () => void;
+  setKitRules: (f: (rows: KitRule[]) => KitRule[]) => void;
+  setGrowthPlan: (plan: GrowthPlan) => void;
 }
 
-const initial = (): State => ({ products: [], costs: [], thresholds: { low: 15 }, profitGoal: 0, sales: [], adSpends: [], monthCloses: [] });
+const initial = (): State => ({ products: [], costs: [], thresholds: { low: 15 }, profitGoal: 0, sales: [], adSpends: [], monthCloses: [], kitRules: [], growthPlans: [] });
 const FinanceCtx = createContext<Ctx | null>(null);
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
@@ -73,6 +80,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           sales: Array.isArray(incoming.sales) ? incoming.sales : [],
           adSpends: Array.isArray(incoming.adSpends) ? incoming.adSpends : [],
           monthCloses: Array.isArray(incoming.monthCloses) ? incoming.monthCloses : [],
+          kitRules: Array.isArray(incoming.kitRules) ? incoming.kitRules : [],
+          growthPlans: Array.isArray(incoming.growthPlans) ? incoming.growthPlans : [],
         });
       } else setState(initial());
       setReady(true);
@@ -99,25 +108,34 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     importSales: (incoming) => setState(s => {
       const byKey = new Map(s.sales.map(r => [r.key, r]));
       for (const item of incoming) byKey.set(item.key, item);
-      const products = [...s.products];
+      // Produto normal novo é cadastrado pelo SKU. Kit não gera produto novo;
+      // seus itens serão desmembrados exclusivamente para SKUs já existentes.
+      const products = s.products.map(p=>({...p}));
       const allSales = [...byKey.values()];
       const latestMonth = allSales.reduce((best, r) => r.month > best ? r.month : best, "");
-      const active = allSales.filter(r => r.month === latestMonth && !r.cancelled && r.sku);
-      const skus = new Set(allSales.filter(r => r.sku).map(r => r.sku));
-      for (const sku of skus) {
-        const line = allSales.find(r => r.sku === sku)!;
-        let product = products.find(p => p.sku === sku && p.marketplace === "Mercado Livre");
-        if (!product) {
-          product = { ...emptyProduct(), sku, name: line.name || sku };
-          products.push(product);
+      for (const item of incoming) {
+        if (!item.sku || isKit(item) || products.some(p=>p.sku.trim().toUpperCase()===item.sku.trim().toUpperCase() && p.marketplace==="Mercado Livre")) continue;
+        products.push({...emptyProduct(),sku:item.sku,name:item.name||item.sku});
+      }
+      const active = allSales.filter(r=>r.month===latestMonth && !r.cancelled);
+      const quantities = new Map<string, number>();
+      const prices = new Map<string, number>();
+      for (const row of active) {
+        const resolution=resolveKit(row,products,s.kitRules);
+        if (resolution.kind==="review") continue;
+        for (const part of resolution.parts) {
+          const sku=part.sku.trim().toUpperCase();
+          // Preço histórico de kit não é o preço do item individual.
+          quantities.set(sku,(quantities.get(sku)??0)+row.qty*part.units);
+          if(resolution.kind==="single") prices.set(sku,(prices.get(sku)??0)+row.revenue);
         }
-        const salesForSku = active.filter(r => r.sku === sku);
-        const qty = salesForSku.reduce((sum, r) => sum + r.qty, 0);
-        const revenue = salesForSku.reduce((sum, r) => sum + r.revenue, 0);
-        if (qty > 0) {
-          product.monthlyQty = qty;
-          product.salePrice = revenue / qty;
-        }
+      }
+      for (const product of products) {
+        if (product.marketplace!=="Mercado Livre") continue;
+        const sku=product.sku.trim().toUpperCase();
+        product.monthlyQty=quantities.get(sku)??0;
+        const gross=prices.get(sku);
+        if(gross!==undefined && (quantities.get(sku)??0)>0)product.salePrice=gross/(quantities.get(sku)??1);
       }
       return { ...s, sales: allSales, products };
     }),
@@ -130,6 +148,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setProfitGoal: (profitGoal) => setState((s) => ({ ...s, profitGoal })),
     clearDemo: () => setState((s) => ({ ...s, products: s.products.filter((p) => !p.demo), costs: s.costs.filter((c) => !c.demo) })),
     loadDemo: () => {},
+    setKitRules: f => setState(s => ({...s,kitRules:f(s.kitRules)})),
+    setGrowthPlan: plan => setState(s => ({...s,growthPlans:[...s.growthPlans.filter(p=>p.year!==plan.year),plan]})),
   };
   return <FinanceCtx.Provider value={value}>{children}</FinanceCtx.Provider>;
 }

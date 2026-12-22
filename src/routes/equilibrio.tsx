@@ -20,10 +20,10 @@ export const Route = createFileRoute("/equilibrio")({
 });
 
 function Equilibrio() {
-  const { products, costs, sales, adSpends } = useFinance();
+  const { products, costs, sales, adSpends, kitRules } = useFinance();
   const s = summary(products, costs);
   const latestMonth = [...new Set(sales.map(r => r.month))].sort().at(-1);
-  const reported = latestMonth ? summarizeMonth(latestMonth, sales, products, adSpends, costs) : null;
+  const reported = latestMonth ? summarizeMonth(latestMonth, sales, products, adSpends, costs, kitRules) : null;
   const { mix, breakeven: be } = s;
   // Quando há importação, o ponto de equilíbrio usa o repasse efetivo (já líquido das tarifas ML).
   // Sem importação, mantém a projeção do catálogo, onde as tarifas ML já integram o custo variável.

@@ -1,5 +1,7 @@
 import type { Product, FixedCost } from "./finance";
-import { totalFixed, unitMargin } from "./finance";
+import { totalFixed } from "./finance";
+import { resolveKit } from "./kits";
+import type { KitRule } from "./kits";
 import type { SaleRecord, AdSpend, MonthClose } from "./market-report";
 export interface MonthSummary {
   month: string; orders: number; units: number; revenue: number; payout: number; saleFees: number; shippingFees: number;
@@ -11,31 +13,57 @@ export interface ProductSummary {
   sku: string; name: string; qty: number; revenue: number; payout: number; cost: number; contribution: number;
   mcPct: number; pending: boolean;
 }
-export function summarizeMonth(month: string, sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[]): MonthSummary {
+export function summarizeMonth(month: string, sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[], kitRules: KitRule[] = []): MonthSummary {
   const monthly = sales.filter(r => r.month === month);
   const valid = monthly.filter(r => !r.cancelled);
-  const productsBySku = new Map(products.filter(p => p.marketplace === "Mercado Livre").map(p => [p.sku, p]));
+  const productsBySku = new Map(products.filter(p => p.marketplace === "Mercado Livre").map(p => [p.sku.trim().toUpperCase(), p]));
   const rowsMap = new Map<string, ProductSummary>();
   let revenue=0,payout=0,saleFees=0,shippingFees=0,adjustments=0,cmv=0,otherVariable=0,pending=0,provisional=0,discrepancies=0,units=0;
   for (const r of valid) {
     revenue+=r.revenue; payout+=r.payout; saleFees+=r.saleFee; shippingFees+=r.shippingFee; adjustments+=r.adjustments; units+=r.qty;
     if (r.provisional) provisional++;
     if (Math.abs(r.discrepancy)>0.02) discrepancies++;
-    const p=productsBySku.get(r.sku);
-    // Custo zero é válido, mas sem custo informado exige confirmação.
-    const missing=!r.sku || !p || !("costConfirmed" in p && p.costConfirmed === true);
-    if (missing) pending++;
-    const unitCost=p ? p.purchasePrice + p.acquisitionFreight : 0;
-    const extra=p ? p.packaging + p.otherProductCosts + p.otherSellingCosts : 0;
-    const cost=unitCost*r.qty, other=extra*r.qty;
-    cmv+=cost;otherVariable+=other;
-    const key=r.sku || "sem-sku:"+r.listing;
-    const existing=rowsMap.get(key) ?? {sku:r.sku,name:r.name,qty:0,revenue:0,payout:0,cost:0,contribution:0,mcPct:0,pending:false};
-    existing.qty+=r.qty;existing.revenue+=r.revenue;existing.payout+=r.payout;existing.cost+=cost+other;
-    existing.contribution+=r.payout-cost-other;
-    existing.pending ||= missing;
-    existing.mcPct=existing.revenue ? existing.contribution/existing.revenue*100 : 0;
-    rowsMap.set(key,existing);
+    const resolved=resolveKit(r,products,kitRules);
+    // Um kit é uma única venda financeira, porém contém várias unidades físicas.
+    // Repasse/tarifas são contabilizados UMA vez e somente rateados para exibição.
+    // O custo dos componentes usa exclusivamente os SKUs originais e seus custos.
+    const components=resolved.kind==="review" ? [] : resolved.parts;
+    const physicalQty=components.reduce((sum,part)=>sum+part.units*r.qty,0);
+    units+=Math.max(0,physicalQty-r.qty);
+    const missing=resolved.kind==="review" || components.some(part=>{
+      const product=productsBySku.get(part.sku.trim().toUpperCase());
+      return !product || product.costConfirmed!==true;
+    });
+    if(missing)pending++;
+    let kitCmv=0,kitOther=0;
+    for(const part of components){
+      const p=productsBySku.get(part.sku);
+      if(!p)continue;
+      const unitsOfSku=r.qty*part.units;
+      const cost=(p.purchasePrice+p.acquisitionFreight)*unitsOfSku;
+      const extra=(p.packaging+p.otherProductCosts+p.otherSellingCosts)*unitsOfSku;
+      kitCmv+=cost;kitOther+=extra;
+      const existing=rowsMap.get(part.sku) ?? {sku:part.sku,name:p.name,qty:0,revenue:0,payout:0,cost:0,contribution:0,mcPct:0,pending:false};
+      // Para kits mistos, o rateio de receita é gerencial e proporcional às
+      // unidades, NÃO altera o valor original da venda nem afirma preço exato.
+      const share=physicalQty>0?unitsOfSku/physicalQty:0;
+      existing.qty+=unitsOfSku;
+      existing.revenue+=r.revenue*share;
+      existing.payout+=r.payout*share;
+      existing.cost+=cost+extra;
+      existing.contribution+=r.payout*share-cost-extra;
+      existing.pending ||= missing;
+      existing.mcPct=existing.revenue ? existing.contribution/existing.revenue*100 : 0;
+      rowsMap.set(part.sku,existing);
+    }
+    cmv+=kitCmv;otherVariable+=kitOther;
+    if(!components.length){
+      const key="kit-pendente:"+r.key;
+      rowsMap.set(key,{
+        sku:r.sku,name:r.name,qty:r.qty,revenue:r.revenue,payout:r.payout,
+        cost:0,contribution:r.payout,mcPct:r.revenue?r.payout/r.revenue*100:0,pending:true,
+      });
+    }
   }
   const adsTotal=ads.filter(a=>a.month===month).reduce((sum,a)=>sum+a.amount,0);
   const fixed=totalFixed(costs); // previsão mensal corrente; valor oficial fica congelado no fechamento.
@@ -56,9 +84,18 @@ export function snapshotMonth(r: MonthSummary): MonthClose {
 
 
 /** Consolidação de todos os meses importados: mesma regra da aba Resultado do período. */
-export function summarizeAllPeriods(sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[]) {
+export function summarizeAllPeriods(sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[], kitRules: KitRule[] = [], closes: MonthClose[] = []) {
   const months = [...new Set(sales.map(s => s.month).filter(Boolean))].sort();
-  const periods = months.map(month => summarizeMonth(month, sales, products, ads, costs));
+  // Fechamentos são fotografias históricas: alterações de custo ou regras de
+  // kits não devem reescrever os indicadores consolidados no dashboard.
+  const periods = months.map(month => {
+    const dynamic=summarizeMonth(month,sales,products,ads,costs,kitRules);
+    const frozen=closes.find(c=>c.month===month);
+    if(!frozen)return dynamic;
+    const contributionPct=frozen.revenue?frozen.contribution/frozen.revenue*100:0;
+    return {...dynamic,...frozen,contributionPct,
+      breakeven:contributionPct>0?frozen.fixed/(contributionPct/100):null};
+  });
   const sum = (field: keyof MonthSummary) => periods.reduce((total, period) => {
     const value = period[field];
     return total + (typeof value === "number" ? value : 0);
