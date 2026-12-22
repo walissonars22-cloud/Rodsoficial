@@ -137,7 +137,7 @@ export interface FileRouteTypes {
     | '/ads'
     | '/' | '/custos' | '/equilibrio' | '/mix' | '/produtos' | '/simulador'
   fileRoutesByTo: FileRoutesByTo
-  to: '/crescimento' | '/resultado' | '/importar' | '/evolucao' | '/ads' | '/' | '/custos' | '/equilibrio' | '/mix' | '/produtos' | '/simulador'
+  to: '/kits' | '/crescimento' | '/resultado' | '/importar' | '/evolucao' | '/ads' | '/' | '/custos' | '/equilibrio' | '/mix' | '/produtos' | '/simulador'
   id:
     | '/kits'
     | '/crescimento'
