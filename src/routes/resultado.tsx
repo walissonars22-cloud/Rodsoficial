@@ -15,7 +15,7 @@ function Resultado(){
  const displayed=frozen?{...s,...frozen,contributionPct:frozen.revenue?frozen.contribution/frozen.revenue*100:0,breakeven:frozen.contribution>0?frozen.fixed/(frozen.contribution/frozen.revenue):null}:s;
  return <AppShell title="Resultado do período" subtitle="Rentabilidade calculada pelas vendas importadas, custos cadastrados e investimento em ADS.">
   {!month&&<Alert tone="info">Nenhum relatório importado. <Link to="/importar" className="underline">Importar vendas</Link></Alert>}
-  {s&&<>
+  {s&&displayed&&<>
    <div className="flex flex-wrap items-center gap-3"><label className="text-sm">Mês <select className="ml-2 rounded-md border bg-background p-2" value={month} onChange={e=>setCurrent(e.target.value)}>{months.map(m=><option key={m}>{m}</option>)}</select></label>
    <span className="text-sm text-muted-foreground">{frozen?"Mês consolidado":"Resultados provisórios"}</span></div>
    {(s.pending>0||s.provisional>0||s.discrepancies>0||s.cancelled>0)&&<Alert>Confira {s.pending} venda(s) sem CMV confirmado, {s.provisional} pendente(s) de conclusão, {s.discrepancies} divergência(s) financeiras e {s.cancelled} cancelamento(s)/devolução(ões). Os resultados são preliminares.</Alert>}
