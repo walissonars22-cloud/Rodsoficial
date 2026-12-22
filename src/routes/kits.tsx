@@ -15,7 +15,7 @@ export const Route = createFileRoute("/kits")({component:KitsPage});
 function KitCard({sale,products,rules,onSave}:{sale:SaleRecord;products:Product[];rules:KitRule[];onSave:(r:KitRule)=>void}) {
   const key=kitKey(sale);
   const resolved=resolveKit(sale,products,rules);
-  const [parts,setParts]=useState<KitPart[]>(()=>rules.find(r=>r.key===key)?.parts ?? resolved.parts.length?resolved.parts:[{sku:"",units:1}]);
+  const [parts,setParts]=useState<KitPart[]>(()=>rules.find(r=>r.key===key)?.parts ?? (resolved.parts.length ? resolved.parts : [{sku:"",units:1}]));
   const [feedback,setFeedback]=useState("");
   const catalog=products.filter(p=>p.marketplace==="Mercado Livre"&&p.sku.trim());
   const save=()=>{
