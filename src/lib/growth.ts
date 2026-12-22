@@ -90,8 +90,13 @@ export function buildGrowthProjection(
       operating: frozen?.operating ?? dynamic?.operating ?? 0,
     }] as const;
   }));
-  const monthly = [...actualMap.values()].map(x=>x.revenue);
-  const recentMonthly = monthly.slice(-3);
+  // Para o planejamento do próximo ano, aproveitar os últimos meses anteriores
+  // com vendas; não depender de já existirem vendas dentro do ano da meta.
+  const referenceMonths = [...new Set(sales.filter(r=>r.month<=asOfMonth && r.month<=String(year)+"-12").map(r=>r.month))].sort().slice(-3);
+  const recentMonthly=referenceMonths.map(month=>{
+    const frozen=closes.find(c=>c.month===month);
+    return frozen?.revenue??summarizeMonth(month,sales,products,ads,costs,kitRules).revenue;
+  });
   const averageRevenue = recentMonthly.length
     ? recentMonthly.reduce((a,b)=>a+b,0)/recentMonthly.length : 0;
   const realizedRevenue = [...actualMap.values()].reduce((s,x)=>s+x.revenue,0);
@@ -107,9 +112,9 @@ export function buildGrowthProjection(
     return candidates.length ? ads.filter(a=>candidates.includes(a.month)).reduce((sum,a)=>sum+a.amount,0)/candidates.length : 0;
   })();
   const projectedMonthlyAds = currentAds*(1+limit(plan.adsChangePct,-100,500)/100);
-  const currentAvgAds = completed.length ? completed.slice(-3).reduce((sum,m)=>sum+ads.filter(x=>x.month===m).reduce((s,x)=>s+x.amount,0),0)/Math.min(completed.length,3) : 0;
+  const currentAvgAds = referenceMonths.length ? referenceMonths.reduce((sum,m)=>sum+ads.filter(x=>x.month===m).reduce((s,x)=>s+x.amount,0),0)/referenceMonths.length : 0;
   // Histórico de contribuição já inclui ADS; fazer ajuste apenas pela diferença.
-  const recentMarginMonths = completed.slice(-3).map(m => {
+  const recentMarginMonths = referenceMonths.map(m => {
     const frozen=closes.find(c=>c.month===m);
     const result=frozen ?? summarizeMonth(m,sales,products,ads,costs,kitRules);
     return {revenue:result.revenue, contribution:result.contribution};
@@ -137,7 +142,7 @@ export function buildGrowthProjection(
   }
   // Últimos três meses com dados; ignorar linhas canceladas e não inventar
   // componentes de kits sem mapeamento conclusivo.
-  const historyMonths=completed.filter(m=>sales.some(r=>r.month===m)).slice(-3);
+  const historyMonths=referenceMonths;
   const history = sales.filter(r=>historyMonths.includes(r.month) && !r.cancelled);
   const catalog = new Map(products.filter(p=>p.marketplace==="Mercado Livre").map(p=>[key(p.sku),p]));
   const aggregate=new Map<string,{sku:string;name:string;qty:number;revenue:number}>();
@@ -173,7 +178,7 @@ export function buildGrowthProjection(
       purchaseUnits,unitAcquisition,purchaseCapital:unitAcquisition===null?null:purchaseUnits*unitAcquisition,missingCost};
   });
   const warnings:string[]=[];
-  if(!completed.length)warnings.push("Importe vendas do ano para acompanhar a meta.");
+  if(!completed.length)warnings.push("Ainda não há vendas realizadas no ano da meta; as estimativas usam vendas anteriores, quando disponíveis.");
   if(!history.length)warnings.push("Sem vendas recentes para estimar o estoque por SKU.");
   if(pendingKits)warnings.push(pendingKits+" venda(s) de kit precisam de conferência para dimensionar o estoque.");
   const missingStockCosts=stock.filter(x=>x.missingCost).length;
