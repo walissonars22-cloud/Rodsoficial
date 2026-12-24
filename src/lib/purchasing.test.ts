@@ -76,6 +76,16 @@ describe("Pareto, compras e SKU por título",()=>{
    expect(analyzed.plannedSpend).toBe(20);
    expect(analyzed.totalPurchaseCapital).toBe(30);
  });
+ it("considera meses sem vendas para não inflar demanda média",()=>{
+   const p=prod("GIRO1","Produto Com Intervalo",5);
+   const cfg=defaultPurchaseConfig();
+   cfg.periodMonths=3;cfg.coverageDays=30;cfg.supplierLeadDays=0;cfg.safetyPct=0;
+   cfg.stockBySku.GIRO1=0;
+   const result=analyzePurchases([sale("GIRO1","Produto Com Intervalo",90,9)],[p],[],[],cfg,"2026-12");
+   expect(result.monthsUsed).toEqual(["2026-10","2026-11","2026-12"]);
+   expect(result.rows[0]?.monthlyDemand).toBe(3);
+   expect(result.rows[0]?.targetStock).toBe(3);
+ });
  it("mantém compras condicionadas a custos confirmados",()=>{
    const p={...prod("TESTE","Produto Sem Custo"),costConfirmed:false};
    const cfg=defaultPurchaseConfig();cfg.stockBySku.TESTE=0;
