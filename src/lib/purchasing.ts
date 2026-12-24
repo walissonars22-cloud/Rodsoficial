@@ -25,6 +25,8 @@ export interface PurchaseRow {
   unitContribution:number|null; marginPct:number|null;
   stock:number|null; targetStock:number; buyUnits:number|null; investment:number|null;
   priority:"Priorizar"|"Acompanhar"|"Revisar";
+  budgetUnits:number|null;
+  budgetCapital:number|null;
   reason:string; provisional:boolean; allocationEstimated:boolean;
 }
 export interface PurchaseAnalysis {
@@ -101,6 +103,8 @@ export function analyzePurchases(
  const ordered=[...rows.values()].sort((a,b)=>b.revenue-a.revenue||a.sku.localeCompare(b.sku));
  const allocatedRevenue=ordered.reduce((s,r)=>s+r.revenue,0);
  const n=ordered.length,topTwentyCount=Math.max(0,Math.ceil(n*0.20));
+ const top20ProductsCount=Math.min(20,n);
+ const top20ProductsRevenue=ordered.slice(0,20).reduce((s,r)=>s+r.revenue,0);
  const topTwentyRevenue=ordered.slice(0,topTwentyCount).reduce((s,r)=>s+r.revenue,0);
  const dailyDivider=months.length*30; // aproximação transparente de 30 dias por mês com dados.
  let accumulated=0,paretoCount=0;
@@ -141,9 +145,23 @@ export function analyzePurchases(
    return {sku:r.sku,name:r.name,revenue:r.revenue,paid:r.payout,units:r.units,
      sharePct,cumulativePct,abc,inTopTwenty:i<topTwentyCount,monthlyDemand,
      avgSalePrice,unitPurchaseCost,unitContribution,marginPct,stock,targetStock,
-     buyUnits,investment,priority,reason,provisional:r.provisional,allocationEstimated:r.estimated};
+     buyUnits,investment,priority,reason,budgetUnits:null,budgetCapital:null,provisional:r.provisional,allocationEstimated:r.estimated};
  });
  const totalPurchaseCapital=allRows.filter(r=>r.priority!=="Revisar").reduce((s,r)=>s+(r.investment??0),0);
+ // Roteiro de compra dentro de orçamento: prioriza A, depois B/C.
+ // Não faz alocação para SKUs pendentes de validação.
+ let balance=config.budget>0?config.budget:Infinity;
+ for(const r of [...allRows].sort((a,b)=>{
+   const rank=(x:PurchaseRow)=>x.abc==="A"?0:x.abc==="B"?1:2;
+   return rank(a)-rank(b)||(b.marginPct??0)-(a.marginPct??0)||b.revenue-a.revenue;
+ })){
+   if(r.priority==="Revisar"||r.buyUnits===null||r.unitPurchaseCost===null)continue;
+   const qty=r.unitPurchaseCost<=0?r.buyUnits:Math.min(r.buyUnits,Math.floor((balance+1e-8)/r.unitPurchaseCost));
+   r.budgetUnits=qty;
+   r.budgetCapital=qty*r.unitPurchaseCost;
+   balance-=r.budgetCapital;
+ }
+ const plannedSpend=allRows.reduce((sum,r)=>sum+(r.budgetCapital??0),0);
  const incompletePurchases=allRows.filter(r=>r.priority==="Revisar"||r.investment===null).length;
  const warnings:string[]=[];
  if(unresolvedLines)warnings.push(unresolvedLines+" linha(s) sem SKU confirmado: "+unresolvedRevenue.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})+" não foram distribuídos na curva por SKU.");
@@ -154,8 +172,9 @@ export function analyzePurchases(
  if(config.budget>0&&totalPurchaseCapital>config.budget)warnings.push("Capital recomendado ultrapassa o orçamento definido. Priorize itens de curva A com margem positiva.");
  return {rows:allRows,totalRevenue,allocatedRevenue,unresolvedRevenue,unresolvedLines,provisionalLines,
    topTwentyRevenue,topTwentyPct:totalRevenue>0?topTwentyRevenue/totalRevenue*100:0,
+   top20ProductsCount,top20ProductsPct:totalRevenue>0?top20ProductsRevenue/totalRevenue*100:0,
    topTwentyCount,paretoCount,paretoSkuPct:n?paretoCount/n*100:0,
    aRevenuePct:totalRevenue>0?allRows.filter(r=>r.abc==="A").reduce((s,r)=>s+r.revenue,0)/totalRevenue*100:0,
-   totalPurchaseCapital,incompletePurchases,budget:config.budget,plannedSpend:totalPurchaseCapital,
+   totalPurchaseCapital,incompletePurchases,budget:config.budget,plannedSpend,
    monthsUsed:months,warnings};
 }
