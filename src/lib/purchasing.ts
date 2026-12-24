@@ -37,6 +37,8 @@ export interface PurchaseAnalysis {
  unresolvedLines:number;
  provisionalLines:number;
  topTwentyRevenue:number;
+ top20ProductsPct:number;
+ top20ProductsCount:number;
  topTwentyPct:number;
  topTwentyCount:number;
  paretoCount:number;
@@ -137,7 +139,7 @@ export function analyzePurchases(
    const horizon=Math.max(0,config.coverageDays)+Math.max(0,config.supplierLeadDays);
    const targetStock=Math.ceil(demandPerDay*horizon*(1+Math.max(0,config.safetyPct)/100));
    const savedStock=config.stockBySku[skuKey(r.sku)];
-   const stock=Number.isFinite(savedStock)&&savedStock>=0?Math.floor(savedStock):null;
+   const stock=typeof savedStock==='number' && Number.isFinite(savedStock)&&savedStock>=0?Math.floor(savedStock):null;
    const buyUnits=stock===null?null:Math.max(0,targetStock-stock);
    const investment=buyUnits!==null&&unitPurchaseCost!==null?buyUnits*unitPurchaseCost:null;
    const goodMargin=marginPct!==null&&marginPct>=config.minimumMarginPct;
