@@ -28,8 +28,8 @@ const revenueLabel = (product: { sku?: string; name: string }) =>
   product.sku?.trim() || shortProductName(product.name);
 
 function Dashboard() {
-  const { products, costs, sales, adSpends, kitRules, monthCloses } = useFinance();
-  const s = summarizeAllPeriods(sales, products, adSpends, costs, kitRules, monthCloses);
+  const { products, costs, sales, adSpends, kitRules, monthCloses, skuRules } = useFinance();
+  const s = summarizeAllPeriods(sales, products, adSpends, costs, kitRules, monthCloses, skuRules);
   const pos = s.operating >= 0;
   const percentageOfRevenue = (value: number) => fmtPct(s.revenue > 0 ? value / s.revenue * 100 : 0);
   const financialValue = (value: number) => `${fmtBRL(value)} · ${percentageOfRevenue(value)}`;
