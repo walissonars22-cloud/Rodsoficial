@@ -7,11 +7,11 @@ import {fmtBRL,fmtPct} from "@/lib/finance";
 import {snapshotMonth,summarizeMonth} from "@/lib/report-finance";
 export const Route=createFileRoute("/evolucao")({component:Evolucao});
 function Evolucao(){
- const {sales,products,costs,adSpends,monthCloses,kitRules,closeMonth,reopenMonth}=useFinance();
+ const {sales,products,costs,adSpends,monthCloses,kitRules,skuRules,closeMonth,reopenMonth}=useFinance();
  const months=[...new Set([...sales.map(x=>x.month),...monthCloses.map(x=>x.month)])].sort().reverse();
  const [selected,setSelected]=useState("");
  const month=selected&&months.includes(selected)?selected:months[0];
- const active=month?summarizeMonth(month,sales,products,adSpends,costs,kitRules):null;
+ const active=month?summarizeMonth(month,sales,products,adSpends,costs,kitRules,skuRules):null;
  const closed=monthCloses.find(x=>x.month===month);
  const result=closed||active;
  return <AppShell title="Evolução financeira" subtitle="Compare os resultados mensais e consolide cada mês com seus custos registrados.">
@@ -24,7 +24,7 @@ function Evolucao(){
   {result&&<div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Kpi label="Receita" value={fmtBRL(result.revenue)}/><Kpi label="Repasse Mercado Livre" value={fmtBRL(result.payout)}/><Kpi label="CMV" value={fmtBRL(result.cmv)}/><Kpi label="ADS" value={fmtBRL(result.ads)}/><Kpi label="Custos fixos" value={fmtBRL(result.fixed)}/><Kpi label="Margem de contribuição" value={fmtBRL(result.contribution)}/><Kpi label="Resultado operacional" value={fmtBRL(result.operating)} tone={result.operating>=0?"positive":"negative"}/><Kpi label="Pedidos" value={String(result.orders)}/></div>}
   <Panel title="Histórico por período" hint="Meses consolidados usam os valores congelados; os demais usam custos cadastrados hoje e são provisórios.">
     <div className="overflow-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b"><th className="p-2">Mês</th><th className="p-2">Situação</th><th className="p-2">Receita</th><th className="p-2">CMV</th><th className="p-2">ADS</th><th className="p-2">Margem</th><th className="p-2">Fixos</th><th className="p-2">Resultado</th><th className="p-2">Variação da receita</th></tr></thead>
-    <tbody>{months.map((m,i)=>{const s=monthCloses.find(x=>x.month===m)||summarizeMonth(m,sales,products,adSpends,costs,kitRules);const prev=months[i+1];const last=prev&&(monthCloses.find(x=>x.month===prev)||summarizeMonth(prev,sales,products,adSpends,costs,kitRules));return <tr className="border-b" key={m}><td className="p-2">{m}</td><td className="p-2">{monthCloses.some(x=>x.month===m)?"Consolidado":"Provisório"}</td><td className="p-2">{fmtBRL(s.revenue)}</td><td className="p-2">{fmtBRL(s.cmv)}</td><td className="p-2">{fmtBRL(s.ads)}</td><td className="p-2">{fmtBRL(s.contribution)}</td><td className="p-2">{fmtBRL(s.fixed)}</td><td className="p-2">{fmtBRL(s.operating)}</td><td className="p-2">{last&&last.revenue?fmtPct((s.revenue/last.revenue-1)*100):"—"}</td></tr>})}</tbody></table></div>
+    <tbody>{months.map((m,i)=>{const s=monthCloses.find(x=>x.month===m)||summarizeMonth(m,sales,products,adSpends,costs,kitRules,skuRules);const prev=months[i+1];const last=prev&&(monthCloses.find(x=>x.month===prev)||summarizeMonth(prev,sales,products,adSpends,costs,kitRules,skuRules));return <tr className="border-b" key={m}><td className="p-2">{m}</td><td className="p-2">{monthCloses.some(x=>x.month===m)?"Consolidado":"Provisório"}</td><td className="p-2">{fmtBRL(s.revenue)}</td><td className="p-2">{fmtBRL(s.cmv)}</td><td className="p-2">{fmtBRL(s.ads)}</td><td className="p-2">{fmtBRL(s.contribution)}</td><td className="p-2">{fmtBRL(s.fixed)}</td><td className="p-2">{fmtBRL(s.operating)}</td><td className="p-2">{last&&last.revenue?fmtPct((s.revenue/last.revenue-1)*100):"—"}</td></tr>})}</tbody></table></div>
   </Panel>
  </AppShell>;
 }
