@@ -78,10 +78,12 @@ function Compras() {
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Kpi label="Receita analisada" value={fmtBRL(report.totalRevenue)}/>
       <Kpi label="SKU distintos identificados" value={fmtNum(report.rows.length)}/>
+      <Kpi label="Top 20 produtos faturam" value={fmtPct(report.top20ProductsPct)} hint={"Participação dos "+report.top20ProductsCount+" maiores SKUs."}/>
       <Kpi label="20% dos SKUs representam" value={fmtPct(report.topTwentyPct)} hint={"Os "+report.topTwentyCount+" SKUs com maior faturamento."}/>
       <Kpi label="SKUs para alcançar 80%" value={fmtNum(report.paretoCount)} hint={fmtPct(report.paretoSkuPct)+" dos SKUs identificados."}/>
       <Kpi label="Faturamento sem SKU validado" value={fmtBRL(report.unresolvedRevenue)} tone={report.unresolvedRevenue>0?"negative":"default"}/>
       <Kpi label="Capital para reposição elegível" value={fmtBRL(report.totalPurchaseCapital)}/>
+      <Kpi label="Sugestão dentro do orçamento" value={fmtBRL(report.plannedSpend)}/>
       <Kpi label="Itens que precisam de revisão" value={fmtNum(report.incompletePurchases)} />
       <Kpi label="Orçamento disponível" value={config.budget>0?fmtBRL(config.budget):"Não informado"}/>
     </div>
@@ -109,8 +111,8 @@ function Compras() {
       <div className="mb-3 flex flex-wrap gap-2">
         <Button variant={onlyPriority?"default":"outline"} onClick={()=>setOnlyPriority(x=>!x)}>{onlyPriority?"Mostrar todos":"Somente prioritários"}</Button>
         <Button variant="outline" disabled={!display.length} onClick={()=>downloadCsv([
-          ["SKU","Produto","Curva","Participação %","Faturamento","Unidades","Margem %","Estoque atual","Estoque alvo","Comprar","Capital","Decisão"],
-          ...display.map(x=>[x.sku,x.name,x.abc,x.sharePct.toFixed(2),x.revenue.toFixed(2),String(x.units),x.marginPct?.toFixed(2)??"Pendente",x.stock===null?"Não informado":String(x.stock),String(x.targetStock),x.buyUnits===null?"Pendente":String(x.buyUnits),x.investment===null?"Pendente":x.investment.toFixed(2),x.priority+" — "+x.reason]),
+          ["SKU","Produto","Curva","Participação %","Faturamento","Unidades","Margem %","Estoque atual","Estoque alvo","Necessidade","Comprar no orçamento","Capital reservado","Decisão"],
+          ...display.map(x=>[x.sku,x.name,x.abc,x.sharePct.toFixed(2),x.revenue.toFixed(2),String(x.units),x.marginPct?.toFixed(2)??"Pendente",x.stock===null?"Não informado":String(x.stock),String(x.targetStock),x.buyUnits===null?"Pendente":String(x.buyUnits),x.budgetUnits===null?"Pendente":String(x.budgetUnits),x.budgetCapital===null?"Pendente":x.budgetCapital.toFixed(2),x.priority+" — "+x.reason]),
         ])}>Exportar guia CSV</Button>
       </div>
       <div className="overflow-x-auto">
@@ -119,7 +121,7 @@ function Compras() {
             <th className="p-2">SKU / Produto</th><th className="p-2">ABC</th>
             <th className="p-2">Faturamento</th><th className="p-2">Part. / acum.</th><th className="p-2">Unid. / mês</th>
             <th className="p-2">Margem</th><th className="p-2">Estoque atual</th><th className="p-2">Alvo</th>
-            <th className="p-2">Comprar</th><th className="p-2">Capital</th><th className="p-2">Orientação</th>
+            <th className="p-2">Necessidade</th><th className="p-2">Comprar no orçamento</th><th className="p-2">Capital reservado</th><th className="p-2">Orientação</th>
           </tr></thead>
           <tbody>{display.map(r=><tr key={r.sku} className="border-b align-top">
             <td className="min-w-44 p-2"><b>{r.sku}</b><div className="max-w-56 text-muted-foreground">{r.name}</div></td>
@@ -131,7 +133,8 @@ function Compras() {
             <td className="p-2"><Input className="min-w-20 max-w-24" type="number" min="0" step="1" placeholder="Informar" value={config.stockBySku[skuKey(r.sku)]??""} onChange={e=>inputStock(r.sku,e.target.value)}/></td>
             <td className="p-2">{r.targetStock}</td>
             <td className="p-2 font-bold">{r.buyUnits===null?"—":r.buyUnits}</td>
-            <td className="p-2 whitespace-nowrap">{r.investment===null?"Pendente":fmtBRL(r.investment)}</td>
+            <td className="p-2 font-bold">{r.budgetUnits===null?"Pendente":r.budgetUnits}</td>
+            <td className="p-2 whitespace-nowrap">{r.budgetCapital===null?"Pendente":fmtBRL(r.budgetCapital)}</td>
             <td className="min-w-44 p-2"><b>{r.priority}</b><div className="text-muted-foreground">{r.reason}</div></td>
           </tr>)}</tbody>
         </table>
