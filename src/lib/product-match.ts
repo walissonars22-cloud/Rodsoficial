@@ -24,6 +24,13 @@ function byTitle(title:string, catalog:Product[]):Product|null {
   const normalized=textKey(title);
   const exact=catalog.filter(p=>textKey(p.name)===normalized);
   if(exact.length===1)return exact[0]!;
+  // Títulos de anúncio frequentemente incluem compatibilidades, anos e medidas
+  // depois do nome-base do produto. Aceitar somente substring única e específica.
+  const substring=catalog.filter(p=>{
+    const name=textKey(p.name);
+    return name.length>=14 && name.split(" ").length>=3 && normalized.includes(name);
+  });
+  if(substring.length===1)return substring[0]!;
   const words=tokens(title);
   if(words.size<2)return null;
   const possible=catalog.map(p=>{
