@@ -65,7 +65,7 @@ describe("Pareto, compras e SKU por título",()=>{
    const p=prod("SKU1","Produto De Teste",10);
    const s=sale("SKU1","Produto De Teste",90,3,{payout:75});
    const cfg=defaultPurchaseConfig();
-   cfg.coverageDays=30;cfg.supplierLeadDays=0;cfg.safetyPct=0;cfg.budget=20;
+   cfg.periodMonths=1;cfg.coverageDays=30;cfg.supplierLeadDays=0;cfg.safetyPct=0;cfg.budget=20;
    const missing=analyzePurchases([s],[p],[],[],cfg);
    expect(missing.rows[0]?.priority).toBe("Revisar");
    cfg.stockBySku["SKU1"]=0;
