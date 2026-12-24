@@ -58,7 +58,16 @@ export function analyzePurchases(
  sales:SaleRecord[], products:Product[], kitRules:KitRule[], skuRules:SkuRule[],
  config:PurchaseConfig, asOfMonth?:string,
 ):PurchaseAnalysis{
- const months=[...new Set(sales.map(s=>s.month).filter(m=>!asOfMonth||m<=asOfMonth))].sort().slice(-Math.max(1,Math.floor(config.periodMonths)));
+ const latest=asOfMonth??[...sales.map(s=>s.month)].sort().at(-1);
+ const nMonths=Math.min(24,Math.max(1,Math.floor(config.periodMonths)||1));
+ const months:string[]=[];
+ if(latest && /^\d{4}-\d{2}$/.test(latest)){
+   const [year,month]=latest.split("-").map(Number);
+   for(let i=nMonths-1;i>=0;i--){
+     const date=new Date(Date.UTC(year!,month!-1-i,1));
+     months.push(date.toISOString().slice(0,7));
+   }
+ }
  const selected=sales.filter(s=>months.includes(s.month)&&!s.cancelled);
  const bySku=new Map(products.filter(p=>p.marketplace==="Mercado Livre"&&p.sku.trim()).map(p=>[skuKey(p.sku),p]));
  const rows=new Map<string,Aggregate>();
@@ -106,7 +115,7 @@ export function analyzePurchases(
  const top20ProductsCount=Math.min(20,n);
  const top20ProductsRevenue=ordered.slice(0,20).reduce((s,r)=>s+r.revenue,0);
  const topTwentyRevenue=ordered.slice(0,topTwentyCount).reduce((s,r)=>s+r.revenue,0);
- const dailyDivider=months.length*30; // aproximação transparente de 30 dias por mês com dados.
+ const dailyDivider=months.length*30; // inclui meses sem venda para não superestimar o giro.
  let accumulated=0,paretoCount=0;
  const allRows=ordered.map((r,i):PurchaseRow=>{
    const before=accumulated;
@@ -167,7 +176,9 @@ export function analyzePurchases(
  if(unresolvedLines)warnings.push(unresolvedLines+" linha(s) sem SKU confirmado: "+unresolvedRevenue.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})+" não foram distribuídos na curva por SKU.");
  if(provisionalLines)warnings.push(provisionalLines+" linha(s) ainda não concluídas; recomendações relacionadas exigem conferência.");
  if(ordered.some(r=>r.estimated))warnings.push("Kit misto com receita rateada por quantidade: não representa preço exato de cada componente.");
- if(!months.length)warnings.push("Importe vendas antes de gerar a curva de compras.");
+ if(!selected.length)warnings.push("Não há vendas no período selecionado. Importe relatórios para analisar as compras.");
+ const activeMonths=new Set(selected.map(s=>s.month)).size;
+ if(activeMonths<months.length && selected.length)warnings.push("Alguns meses do período não possuem vendas importadas; confira se faltam relatórios antes de confiar na demanda.");
  if(incompletePurchases)warnings.push(incompletePurchases+" SKU(s) exigem revisão de estoque, custo, margem ou identificação.");
  if(config.budget>0&&totalPurchaseCapital>config.budget)warnings.push("Capital recomendado ultrapassa o orçamento definido. Priorize itens de curva A com margem positiva.");
  return {rows:allRows,totalRevenue,allocatedRevenue,unresolvedRevenue,unresolvedLines,provisionalLines,
