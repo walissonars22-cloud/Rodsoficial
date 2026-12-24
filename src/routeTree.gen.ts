@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ComprasRouteImport } from './routes/compras'
 import { Route as KitsRouteImport } from './routes/kits'
 import { Route as CrescimentoRouteImport } from './routes/crescimento'
 import { Route as ResultadoRouteImport } from './routes/resultado'
@@ -52,6 +53,11 @@ const CrescimentoRoute = CrescimentoRouteImport.update({
   path: '/crescimento',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ComprasRoute = ComprasRouteImport.update({
+  id: '/compras',
+  path: '/compras',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const KitsRoute = KitsRouteImport.update({
   id: '/kits',
   path: '/kits',
@@ -84,6 +90,7 @@ const SimuladorRoute = SimuladorRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
+  '/compras': typeof ComprasRoute
   '/kits': typeof KitsRoute
   '/crescimento': typeof CrescimentoRoute
   '/resultado': typeof ResultadoRoute
@@ -98,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/simulador': typeof SimuladorRoute
 }
 export interface FileRoutesByTo {
+  '/compras': typeof ComprasRoute
   '/kits': typeof KitsRoute
   '/crescimento': typeof CrescimentoRoute
   '/resultado': typeof ResultadoRoute
@@ -112,6 +120,7 @@ export interface FileRoutesByTo {
   '/simulador': typeof SimuladorRoute
 }
 export interface FileRoutesById {
+  '/compras': typeof ComprasRoute
   '/kits': typeof KitsRoute
   '/crescimento': typeof CrescimentoRoute
   '/resultado': typeof ResultadoRoute
@@ -129,6 +138,7 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/compras'
     | '/kits'
     | '/crescimento'
     | '/resultado'
@@ -137,8 +147,9 @@ export interface FileRouteTypes {
     | '/ads'
     | '/' | '/custos' | '/equilibrio' | '/mix' | '/produtos' | '/simulador'
   fileRoutesByTo: FileRoutesByTo
-  to: '/kits' | '/crescimento' | '/resultado' | '/importar' | '/evolucao' | '/ads' | '/' | '/custos' | '/equilibrio' | '/mix' | '/produtos' | '/simulador'
+  to: '/compras' | '/kits' | '/crescimento' | '/resultado' | '/importar' | '/evolucao' | '/ads' | '/' | '/custos' | '/equilibrio' | '/mix' | '/produtos' | '/simulador'
   id:
+    | '/compras'
     | '/kits'
     | '/crescimento'
     | '/resultado'
@@ -155,6 +166,7 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  ComprasRoute: typeof ComprasRoute
   KitsRoute: typeof KitsRoute
   CrescimentoRoute: typeof CrescimentoRoute
   ResultadoRoute: typeof ResultadoRoute
@@ -171,6 +183,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/compras': {
+      id: '/compras'
+      path: '/compras'
+      fullPath: '/compras'
+      preLoaderRoute: typeof ComprasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/kits': {
       id: '/kits'
       path: '/kits'
@@ -259,6 +278,7 @@ declare module '@tanstack/react-router' {
 }
 
 const rootRouteChildren: RootRouteChildren = {
+  ComprasRoute: ComprasRoute,
   KitsRoute: KitsRoute,
   CrescimentoRoute: CrescimentoRoute,
   ResultadoRoute: ResultadoRoute,

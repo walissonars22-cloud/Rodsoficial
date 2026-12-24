@@ -6,11 +6,11 @@ import {summarizeMonth} from "@/lib/report-finance";
 import {fmtBRL,fmtPct} from "@/lib/finance";
 export const Route=createFileRoute("/resultado")({component:Resultado});
 function Resultado(){
- const {sales,products,adSpends,costs,monthCloses,kitRules}=useFinance();
+ const {sales,products,adSpends,costs,monthCloses,kitRules,skuRules}=useFinance();
  const months=[...new Set(sales.map(x=>x.month))].sort().reverse();
  const [current,setCurrent]=useState("");
  const month=current&&months.includes(current)?current:months[0];
- const s=month?summarizeMonth(month,sales,products,adSpends,costs,kitRules):null;
+ const s=month?summarizeMonth(month,sales,products,adSpends,costs,kitRules,skuRules):null;
  const frozen=monthCloses.find(x=>x.month===month);
  const displayed=frozen?{...s!,...frozen,contributionPct:frozen.revenue?frozen.contribution/frozen.revenue*100:0,breakeven:frozen.contribution>0&&frozen.revenue>0?frozen.fixed/(frozen.contribution/frozen.revenue):null}:s!;
  return <AppShell title="Resultado do período" subtitle="Rentabilidade calculada pelas vendas importadas, custos cadastrados e investimento em ADS.">

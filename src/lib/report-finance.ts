@@ -1,6 +1,8 @@
 import type { Product, FixedCost } from "./finance";
 import { totalFixed } from "./finance";
-import { resolveKit } from "./kits";
+import { resolveKit, isKit } from "./kits";
+import { resolveSingleSku } from "./product-match";
+import type { SkuRule } from "./product-match";
 import type { KitRule } from "./kits";
 import type { SaleRecord, AdSpend, MonthClose } from "./market-report";
 export interface MonthSummary {
@@ -13,7 +15,7 @@ export interface ProductSummary {
   sku: string; name: string; qty: number; revenue: number; payout: number; cost: number; contribution: number;
   mcPct: number; pending: boolean;
 }
-export function summarizeMonth(month: string, sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[], kitRules: KitRule[] = []): MonthSummary {
+export function summarizeMonth(month: string, sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[], kitRules: KitRule[] = [], skuRules: SkuRule[] = []): MonthSummary {
   const monthly = sales.filter(r => r.month === month);
   const valid = monthly.filter(r => !r.cancelled);
   const productsBySku = new Map(products.filter(p => p.marketplace === "Mercado Livre").map(p => [p.sku.trim().toUpperCase(), p]));
@@ -23,14 +25,17 @@ export function summarizeMonth(month: string, sales: SaleRecord[], products: Pro
     revenue+=r.revenue; payout+=r.payout; saleFees+=r.saleFee; shippingFees+=r.shippingFee; adjustments+=r.adjustments; units+=r.qty;
     if (r.provisional) provisional++;
     if (Math.abs(r.discrepancy)>0.02) discrepancies++;
-    const resolved=resolveKit(r,products,kitRules);
+    const resolved=isKit(r)?resolveKit(r,products,kitRules):(()=>{
+      const match=resolveSingleSku(r,products,skuRules);
+      return match.sku?{kind:"single" as const,source:match.status,parts:[{sku:match.sku,units:1}]}:{kind:"review" as const,source:"pending",parts:[]};
+    })();
     // Um kit é uma única venda financeira, porém contém várias unidades físicas.
     // Repasse/tarifas são contabilizados UMA vez e somente rateados para exibição.
     // O custo dos componentes usa exclusivamente os SKUs originais e seus custos.
     const components=resolved.kind==="review" ? [] : resolved.parts;
     const physicalQty=components.reduce((sum,part)=>sum+part.units*r.qty,0);
     units+=Math.max(0,physicalQty-r.qty);
-    const missing=resolved.kind==="review" || components.some(part=>{
+    const missing=resolved.kind==="review" || resolved.source==="suggested" || components.some(part=>{
       const product=productsBySku.get(part.sku.trim().toUpperCase());
       return !product || product.costConfirmed!==true;
     });
@@ -84,12 +89,12 @@ export function snapshotMonth(r: MonthSummary): MonthClose {
 
 
 /** Consolidação de todos os meses importados: mesma regra da aba Resultado do período. */
-export function summarizeAllPeriods(sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[], kitRules: KitRule[] = [], closes: MonthClose[] = []) {
+export function summarizeAllPeriods(sales: SaleRecord[], products: Product[], ads: AdSpend[], costs: FixedCost[], kitRules: KitRule[] = [], closes: MonthClose[] = [], skuRules: SkuRule[] = []) {
   const months = [...new Set(sales.map(s => s.month).filter(Boolean))].sort();
   // Fechamentos são fotografias históricas: alterações de custo ou regras de
   // kits não devem reescrever os indicadores consolidados no dashboard.
   const periods = months.map(month => {
-    const dynamic=summarizeMonth(month,sales,products,ads,costs,kitRules);
+    const dynamic=summarizeMonth(month,sales,products,ads,costs,kitRules,skuRules);
     const frozen=closes.find(c=>c.month===month);
     if(!frozen)return dynamic;
     const contributionPct=frozen.revenue?frozen.contribution/frozen.revenue*100:0;

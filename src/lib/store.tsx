@@ -3,6 +3,10 @@ import type { FixedCost, MarginThresholds, Product } from "./finance";
 import type { SaleRecord, AdSpend, MonthClose } from "./market-report";
 import { financeKeyForAccount, useAuth } from "./local-auth";
 import { isKit, resolveKit } from "./kits";
+import { resolveSingleSku, skuKey } from "./product-match";
+import type { SkuRule } from "./product-match";
+import { defaultPurchaseConfig } from "./purchasing";
+import type { PurchaseConfig } from "./purchasing";
 import type { KitRule } from "./kits";
 import type { GrowthPlan } from "./growth";
 
@@ -30,6 +34,8 @@ interface State {
   monthCloses: MonthClose[];
   kitRules: KitRule[];
   growthPlans: GrowthPlan[];
+  purchaseConfig: PurchaseConfig;
+  skuRules: SkuRule[];
 }
 
 interface Ctx extends State {
@@ -47,9 +53,11 @@ interface Ctx extends State {
   loadDemo: () => void;
   setKitRules: (f: (rows: KitRule[]) => KitRule[]) => void;
   setGrowthPlan: (plan: GrowthPlan) => void;
+  setPurchaseConfig: (value: PurchaseConfig) => void;
+  setSkuRules: (f: (rules: SkuRule[]) => SkuRule[]) => void;
 }
 
-const initial = (): State => ({ products: [], costs: [], thresholds: { low: 15 }, profitGoal: 0, sales: [], adSpends: [], monthCloses: [], kitRules: [], growthPlans: [] });
+const initial = (): State => ({ products: [], costs: [], thresholds: { low: 15 }, profitGoal: 0, sales: [], adSpends: [], monthCloses: [], kitRules: [], growthPlans: [], purchaseConfig: defaultPurchaseConfig(), skuRules: [] });
 const FinanceCtx = createContext<Ctx | null>(null);
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
@@ -82,6 +90,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           monthCloses: Array.isArray(incoming.monthCloses) ? incoming.monthCloses : [],
           kitRules: Array.isArray(incoming.kitRules) ? incoming.kitRules : [],
           growthPlans: Array.isArray(incoming.growthPlans) ? incoming.growthPlans : [],
+          purchaseConfig: incoming.purchaseConfig ? {...defaultPurchaseConfig(), ...incoming.purchaseConfig,stockBySku:incoming.purchaseConfig.stockBySku??{}} : defaultPurchaseConfig(),
+          skuRules: Array.isArray(incoming.skuRules) ? incoming.skuRules : [],
         });
       } else setState(initial());
       setReady(true);
@@ -114,14 +124,21 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const allSales = [...byKey.values()];
       const latestMonth = allSales.reduce((best, r) => r.month > best ? r.month : best, "");
       for (const item of incoming) {
-        if (!item.sku || isKit(item) || products.some(p=>p.sku.trim().toUpperCase()===item.sku.trim().toUpperCase() && p.marketplace==="Mercado Livre")) continue;
+        if (!item.sku || isKit(item) || products.some(p=>skuKey(p.sku)===skuKey(item.sku) && p.marketplace==="Mercado Livre")) continue;
+        // Nome e SKU de vendas com múltiplas unidades precisam ser conciliados
+        // antes de criar novo produto. Uma sugestão também não vira cadastro.
+        const match=resolveSingleSku(item,products,s.skuRules);
+        if (match.status==="suggested" || (item.qty>1 && match.status==="review")) continue;
         products.push({...emptyProduct(),sku:item.sku,name:item.name||item.sku});
       }
       const active = allSales.filter(r=>r.month===latestMonth && !r.cancelled);
       const quantities = new Map<string, number>();
       const prices = new Map<string, number>();
       for (const row of active) {
-        const resolution=resolveKit(row,products,s.kitRules);
+        const resolution=isKit(row)?resolveKit(row,products,s.kitRules):(()=>{
+          const m=resolveSingleSku(row,products,s.skuRules);
+          return m.sku && m.status==="matched"?{kind:"single" as const,parts:[{sku:m.sku,units:1}]}:{kind:"review" as const,parts:[]};
+        })();
         if (resolution.kind==="review") continue;
         for (const part of resolution.parts) {
           const sku=part.sku.trim().toUpperCase();
@@ -150,6 +167,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     loadDemo: () => {},
     setKitRules: f => setState(s => ({...s,kitRules:f(s.kitRules)})),
     setGrowthPlan: plan => setState(s => ({...s,growthPlans:[...s.growthPlans.filter(p=>p.year!==plan.year),plan]})),
+    setPurchaseConfig: purchaseConfig => setState(s => ({...s,purchaseConfig})),
+    setSkuRules: f => setState(s => ({...s,skuRules:f(s.skuRules)})),
   };
   return <FinanceCtx.Provider value={value}>{children}</FinanceCtx.Provider>;
 }

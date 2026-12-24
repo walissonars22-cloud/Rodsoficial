@@ -13,7 +13,7 @@ export const Route = createFileRoute("/crescimento")({ component: GrowthPage });
 const monthName = (value: string) => new Date(value + "-01T12:00:00").toLocaleDateString("pt-BR",{month:"short",year:"2-digit"});
 
 function GrowthPage() {
-  const { sales, products, costs, adSpends, monthCloses, kitRules, growthPlans, setGrowthPlan } = useFinance();
+  const { sales, products, costs, adSpends, monthCloses, kitRules, skuRules, growthPlans, setGrowthPlan } = useFinance();
   const now = new Date();
   const [year,setYear] = useState(now.getFullYear());
   const [draft,setDraft] = useState<GrowthPlan | null>(null);
@@ -21,8 +21,8 @@ function GrowthPage() {
   const plan = draft?.year === year ? draft : actualPlan;
   const [saved,setSaved] = useState(false);
   const asOfMonth = now.toISOString().slice(0,7);
-  const projection = useMemo(()=>buildGrowthProjection(plan,sales,products,adSpends,costs,monthCloses,kitRules,asOfMonth),
-    [plan,sales,products,adSpends,costs,monthCloses,kitRules,asOfMonth]);
+  const projection = useMemo(()=>buildGrowthProjection(plan,sales,products,adSpends,costs,monthCloses,kitRules,asOfMonth,skuRules),
+    [plan,sales,products,adSpends,costs,monthCloses,kitRules,skuRules,asOfMonth]);
   const update = (field: keyof GrowthPlan, value: number) => {
     setDraft({...plan,[field]:Math.max(field==="adsChangePct"||field==="conversionGrowthPct" ? -90 : 0,value),updatedAt:new Date().toISOString()});
     setSaved(false);
