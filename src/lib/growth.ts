@@ -2,7 +2,9 @@ import type { Product, FixedCost } from "./finance";
 import { totalFixed } from "./finance";
 import type { SaleRecord, AdSpend, MonthClose } from "./market-report";
 import type { KitRule } from "./kits";
-import { resolveKit, soldUnits } from "./kits";
+import { resolveKit, soldUnits, isKit } from "./kits";
+import { resolveSingleSku } from "./product-match";
+import type { SkuRule } from "./product-match";
 import { summarizeMonth } from "./report-finance";
 
 /** Metas e cenários são planejamento: não reescrever os dados reais importados. */
@@ -75,7 +77,7 @@ const key = (sku: string) => sku.trim().toUpperCase();
 export function buildGrowthProjection(
   plan: GrowthPlan, sales: SaleRecord[], products: Product[],
   ads: AdSpend[], costs: FixedCost[], closes: MonthClose[], kitRules: KitRule[],
-  asOfMonth: string,
+  asOfMonth: string, skuRules: SkuRule[] = [],
 ): GrowthResult {
   const year = plan.year;
   const prefix = year + "-";
@@ -84,7 +86,7 @@ export function buildGrowthProjection(
   const completed = [...new Set([...salesMonths,...closeMonths])].sort();
   const actualMap = new Map(completed.map(month => {
     const frozen = closes.find(c=>c.month===month);
-    const dynamic = frozen ? null : summarizeMonth(month,sales,products,ads,costs,kitRules);
+    const dynamic = frozen ? null : summarizeMonth(month,sales,products,ads,costs,kitRules,skuRules);
     return [month,{
       revenue: frozen?.revenue ?? dynamic?.revenue ?? 0,
       operating: frozen?.operating ?? dynamic?.operating ?? 0,
@@ -95,7 +97,7 @@ export function buildGrowthProjection(
   const referenceMonths = [...new Set(sales.filter(r=>r.month<=asOfMonth && r.month<=String(year)+"-12").map(r=>r.month))].sort().slice(-3);
   const recentMonthly=referenceMonths.map(month=>{
     const frozen=closes.find(c=>c.month===month);
-    return frozen?.revenue??summarizeMonth(month,sales,products,ads,costs,kitRules).revenue;
+    return frozen?.revenue??summarizeMonth(month,sales,products,ads,costs,kitRules,skuRules).revenue;
   });
   const averageRevenue = recentMonthly.length
     ? recentMonthly.reduce((a,b)=>a+b,0)/recentMonthly.length : 0;
@@ -116,7 +118,7 @@ export function buildGrowthProjection(
   // Histórico de contribuição já inclui ADS; fazer ajuste apenas pela diferença.
   const recentMarginMonths = referenceMonths.map(m => {
     const frozen=closes.find(c=>c.month===m);
-    const result=frozen ?? summarizeMonth(m,sales,products,ads,costs,kitRules);
+    const result=frozen ?? summarizeMonth(m,sales,products,ads,costs,kitRules,skuRules);
     return {revenue:result.revenue, contribution:result.contribution};
   });
   const rSum=recentMarginMonths.reduce((sum,x)=>sum+x.revenue,0);
@@ -148,7 +150,10 @@ export function buildGrowthProjection(
   const aggregate=new Map<string,{sku:string;name:string;qty:number;revenue:number}>();
   let pendingKits=0;
   for(const sale of history){
-    const res=resolveKit(sale,products,kitRules);
+    const res=isKit(sale)?resolveKit(sale,products,kitRules):(()=>{
+      const match=resolveSingleSku(sale,products,skuRules);
+      return match.sku && match.status==="matched"?{kind:"single" as const,parts:[{sku:match.sku,units:1}]}:{kind:"review" as const,parts:[]};
+    })();
     if(res.kind==="review"){if(sale.isKit||/\bkit\b|\bcombo\b|\bpack\b/i.test(sale.name))pendingKits++;continue;}
     const totalUnits=res.parts.reduce((s,p)=>s+p.units,0);
     for(const part of res.parts){
